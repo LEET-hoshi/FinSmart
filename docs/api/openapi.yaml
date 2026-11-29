@@ -132,6 +132,37 @@ paths:
         "429":
           $ref: "#/components/responses/TooManyRequests"
 
+  /auth/demo:
+    post:
+      tags: [auth]
+      summary: Отдельная сессия общей демонстрационной учётной записи
+      description: Включается через DEMO_ACCOUNT_ENABLED. Ограничение частоты входа действует для пары IP и установки приложения. Количество активных сессий не ограничивается на уровне приложения.
+      security: []
+      parameters:
+        - in: header
+          name: X-Demo-Installation
+          schema: { type: string, format: uuid }
+          description: Случайный идентификатор установки. Клиенты без идентификатора используют одну квоту на IP.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Credentials"
+      responses:
+        "200":
+          description: Новая сессия демо-профиля
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokens"
+        "401":
+          description: Неверные данные демоаккаунта
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+
   /auth/refresh:
     post:
       tags: [auth]

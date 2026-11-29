@@ -10,6 +10,7 @@ import io.ktor.server.plugins.ratelimit.RateLimitName
 import kotlin.time.Duration.Companion.minutes
 
 val AUTH_RATE_LIMIT = RateLimitName("auth")
+val DEMO_RATE_LIMIT = RateLimitName("demo")
 val IMPORT_RATE_LIMIT = RateLimitName("import")
 
 fun Application.configureRateLimits(config: RateLimitConfig) {
@@ -17,6 +18,15 @@ fun Application.configureRateLimits(config: RateLimitConfig) {
         register(AUTH_RATE_LIMIT) {
             rateLimiter(limit = config.authPerMinute, refillPeriod = 1.minutes)
             requestKey { call -> call.request.origin.remoteAddress }
+        }
+        register(DEMO_RATE_LIMIT) {
+            rateLimiter(limit = config.authPerMinute, refillPeriod = 1.minutes)
+            requestKey { call ->
+                val installId = call.request.headers["X-Demo-Installation"]
+                    ?.takeIf { it.length == 36 }
+                    ?.let { runCatching { java.util.UUID.fromString(it) }.getOrNull() }
+                call.request.origin.remoteAddress to installId
+            }
         }
         register(IMPORT_RATE_LIMIT) {
             rateLimiter(limit = config.importPerMinute, refillPeriod = 1.minutes)

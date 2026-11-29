@@ -35,15 +35,15 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         _isLoggedIn.value = tokenManager.getToken() != null
     }
 
-    fun login(email: String, pass: String) {
+    fun login(email: String, pass: String, demo: Boolean = false) {
         viewModelScope.launch {
             _isLoading.value = true
             _error.value = null
-            val success = repository.login(email, pass)
-            if (success) {
+            val error = repository.login(email, pass, demo)
+            if (error == null) {
                 _isLoggedIn.value = true
             } else {
-                _error.value = "Неверный email или пароль"
+                _error.value = error
             }
             _isLoading.value = false
         }

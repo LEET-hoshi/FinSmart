@@ -18,16 +18,24 @@ class AppRepository(
 ) {
     private val dao = db.appDao()
 
-    suspend fun login(email: String, pass: String): Boolean {
-        return try {
-            val res = api.login(AuthRequest(email, pass))
-            if (res.isSuccessful && res.body() != null) {
-                tokenManager.saveToken(res.body()!!.accessToken)
-                tokenManager.saveRefreshToken(res.body()!!.refreshToken)
-                true
-            } else false
-        } catch (e: Exception) {
-            false
+    suspend fun login(email: String, pass: String, demo: Boolean): String? {
+        val credentials = AuthRequest(email, pass)
+        val response = try {
+            if (demo) api.demoLogin(tokenManager.demoInstallationId(), credentials) else api.login(credentials)
+        } catch (e: java.io.IOException) {
+            return "Не удалось связаться с сервером FinSmart. Проверьте сеть и адрес сервера."
+        }
+        val tokens = response.body()
+        if (response.isSuccessful && tokens != null) {
+            tokenManager.saveToken(tokens.accessToken)
+            tokenManager.saveRefreshToken(tokens.refreshToken)
+            return null
+        }
+        return when (response.code()) {
+            401 -> "Неверный email или пароль"
+            404 -> if (demo) "Демо-вход недоступен на этом сервере" else "Адрес сервера недоступен"
+            429 -> "Слишком много попыток входа. Повторите через минуту."
+            else -> "Ошибка входа (HTTP ${response.code()})"
         }
     }
 
