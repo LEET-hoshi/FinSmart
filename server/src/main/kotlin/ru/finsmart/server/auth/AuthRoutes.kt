@@ -6,10 +6,13 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
+import ru.finsmart.server.common.ApiException
+import ru.finsmart.server.common.DemoAccountConfig
+import ru.finsmart.server.common.DEMO_RATE_LIMIT
 import ru.finsmart.server.common.AUTH_RATE_LIMIT
 import ru.finsmart.server.common.receiveJson
 
-fun Route.authRoutes(service: AuthService) {
+fun Route.authRoutes(service: AuthService, demo: DemoAccountConfig) {
     route("/auth") {
         rateLimit(AUTH_RATE_LIMIT) {
             post("/register") {
@@ -18,6 +21,16 @@ fun Route.authRoutes(service: AuthService) {
             }
             post("/login") {
                 call.respond(service.login(call.receiveJson<CredentialsRequest>()))
+            }
+        }
+        rateLimit(DEMO_RATE_LIMIT) {
+            post("/demo") {
+                if (!demo.enabled) throw ApiException.notFound()
+                val credentials = call.receiveJson<CredentialsRequest>()
+                if (!demo.email.trim().equals(credentials.email?.trim(), ignoreCase = true) ||
+                    credentials.password != demo.password
+                ) throw ApiException.unauthorized()
+                call.respond(service.login(credentials))
             }
         }
         post("/refresh") {

@@ -33,6 +33,11 @@ class TokenManager(context: Context) {
         return sharedPreferences.getString("refresh_token", null)
     }
 
+    fun demoInstallationId(): String = sharedPreferences.getString("demo_installation", null)
+        ?: java.util.UUID.randomUUID().toString().also {
+            sharedPreferences.edit().putString("demo_installation", it).apply()
+        }
+
     fun clearToken() {
         sharedPreferences.edit().remove("jwt_token").remove("refresh_token").apply()
     }

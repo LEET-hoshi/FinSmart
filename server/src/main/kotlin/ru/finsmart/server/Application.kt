@@ -145,7 +145,7 @@ fun Application.module(config: AppConfig, dataSource: DataSource) {
 
     routing {
         healthRoutes(dataSource, config.llm.mode)
-        authRoutes(authService)
+        authRoutes(authService, config.demoAccount)
         categoryRoutes(categoryRepository)
         authenticate(JWT_AUTH) {
             transactionRoutes(transactionService)

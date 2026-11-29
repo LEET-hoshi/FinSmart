@@ -42,6 +42,7 @@ object RetrofitClient {
                 }
                 .authenticator(object : Authenticator {
                     override fun authenticate(route: Route?, response: Response): Request? {
+                        if (response.request.url.pathSegments.dropLast(1).lastOrNull() == "auth") return null
                         if (response.request.header("Authorization") != null && responseCount(response) >= 2) {
                             return null
                         }

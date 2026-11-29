@@ -12,6 +12,9 @@ interface ApiService {
     @POST("auth/login")
     suspend fun login(@Body request: AuthRequest): Response<AuthResponse>
 
+    @POST("auth/demo")
+    suspend fun demoLogin(@Header("X-Demo-Installation") installation: String, @Body request: AuthRequest): Response<AuthResponse>
+
     @POST("auth/refresh")
     suspend fun refreshToken(@Body request: RefreshRequest): Response<AuthResponse>
 
