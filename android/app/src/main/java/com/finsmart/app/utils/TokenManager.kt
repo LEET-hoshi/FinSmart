@@ -38,7 +38,13 @@ class TokenManager(context: Context) {
             sharedPreferences.edit().putString("demo_installation", it).apply()
         }
 
+    fun email(): String? = sharedPreferences.getString("email", null)
+
+    fun saveEmail(email: String) {
+        sharedPreferences.edit().putString("email", email).apply()
+    }
+
     fun clearToken() {
-        sharedPreferences.edit().remove("jwt_token").remove("refresh_token").apply()
+        sharedPreferences.edit().remove("jwt_token").remove("refresh_token").remove("email").apply()
     }
 }

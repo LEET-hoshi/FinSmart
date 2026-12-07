@@ -53,6 +53,7 @@ object RetrofitClient {
                             apiService?.refreshToken(RefreshRequest(refreshToken))
                         }
 
+                        if (tokenManager?.getRefreshToken() != refreshToken) return null
                         if (refreshResponse != null && refreshResponse.isSuccessful && refreshResponse.body() != null) {
                             val newTokens = refreshResponse.body()!!
                             tokenManager?.saveToken(newTokens.accessToken)

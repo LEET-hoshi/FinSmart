@@ -35,31 +35,37 @@ class AuthViewModel(application: Application) : AndroidViewModel(application) {
         _isLoggedIn.value = tokenManager.getToken() != null
     }
 
-    fun login(email: String, pass: String, demo: Boolean = false) {
+    val offerSetup = MutableStateFlow(false)
+
+    val email: String? get() = tokenManager.email()
+
+    fun clearError() { _error.value = null }
+
+    fun authenticate(email: String, pass: String, demo: Boolean = false, register: Boolean = false) {
+        if (_isLoading.value) return
+        _isLoading.value = true
         viewModelScope.launch {
-            _isLoading.value = true
-            _error.value = null
-            val error = repository.login(email, pass, demo)
-            if (error == null) {
-                _isLoggedIn.value = true
-            } else {
-                _error.value = error
+            try {
+                _error.value = repository.authenticate(email, pass, demo, register)
+                offerSetup.value = register && _error.value == null
+                _isLoggedIn.value = _error.value == null
+            } finally {
+                _isLoading.value = false
             }
-            _isLoading.value = false
         }
     }
 
-    fun register(email: String, pass: String) {
+    fun logout() {
+        if (_isLoading.value) return
+        _isLoading.value = true
         viewModelScope.launch {
-            _isLoading.value = true
-            _error.value = null
-            val success = repository.register(email, pass)
-            if (success) {
-                _isLoggedIn.value = true
-            } else {
-                _error.value = "Ошибка регистрации (возможно, email занят)"
+            try {
+                repository.logout()
+                _error.value = null
+                _isLoggedIn.value = false
+            } finally {
+                _isLoading.value = false
             }
-            _isLoading.value = false
         }
     }
 }

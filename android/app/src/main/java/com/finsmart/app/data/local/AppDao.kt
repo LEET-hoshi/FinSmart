@@ -17,6 +17,12 @@ interface AppDao {
     @Query("DELETE FROM transactions")
     suspend fun clearTransactions()
 
+    @androidx.room.Transaction
+    suspend fun replaceTransactions(rows: List<TransactionEntity>) {
+        clearTransactions()
+        insertTransactions(rows)
+    }
+
     @Query("UPDATE transactions SET category = :category, categoryManual = 1 WHERE id = :id")
     suspend fun updateTransactionCategory(id: String, category: String)
 

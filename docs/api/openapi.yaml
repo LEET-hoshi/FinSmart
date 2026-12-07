@@ -485,7 +485,51 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
 
+  /profile/budget:
+    get:
+      summary: Получить свою анкету и обороты за последние три завершённых месяца
+      responses:
+        "200":
+          description: profile, months (month, inflow, outflow) и editable
+    put:
+      summary: Заменить свою необязательную анкету. Пустой объект очищает поля.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                incomeType: {type: string, enum: [regular, variable]}
+                ageGroup: {type: string, enum: [under18, adult]}
+                income: {type: string}
+                expenses: {type: string}
+                reserve: {type: string}
+      responses:
+        "204": {description: Сохранено}
+        "400": {description: Ошибка анкеты}
+        "403": {description: Общий демо-профиль}
+  /goals/{id}/plan:
+    get:
+      summary: Рассчитать план для своей накопительной цели
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "200": {description: "Остаток цели, необходимый взнос, свободный бюджет, расчётный срок и статус"}
+        "404": {description: Цель недоступна}
   /goals/{id}:
+    delete:
+      tags: [goals]
+      summary: Удалить свою цель
+      parameters:
+        - $ref: "#/components/parameters/Id"
+      responses:
+        "204":
+          description: Цель удалена
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
     patch:
       tags: [goals]
       summary: Изменить цель
@@ -1054,6 +1098,10 @@ components:
       type: object
       minProperties: 1
       properties:
+        deposit:
+          type: string
+          description: Положительная сумма пополнения накопительной цели. Передаётся отдельно от currentAmount.
+          example: "500.00"
         title:
           type: string
           minLength: 1

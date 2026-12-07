@@ -26,6 +26,8 @@ fun OffersScreen(
     viewModel: OffersViewModel = viewModel()
 ) {
     val context = LocalContext.current
+    val names by viewModel.categoryNames.collectAsState()
+    fun name(code: String) = names[code] ?: defaultCategoryName(code)
     val offers by viewModel.offers.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val isOffline by viewModel.isOffline.collectAsState()
@@ -71,7 +73,7 @@ fun OffersScreen(
 
         if (offers.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text(if (category != null) "Скидок в категории $category нет" else "Скидок пока нет")
+                Text(if (category != null) "Скидок в категории ${name(category)} нет" else "Скидок пока нет")
             }
             return@Column
         }
@@ -82,7 +84,7 @@ fun OffersScreen(
         ) {
             item {
                 Text(
-                    text = if (category != null) "Скидки: $category" else "Скидки Магнита",
+                    text = if (category != null) "Скидки: ${name(category)}" else "Скидки Магнита",
                     fontSize = 24.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(bottom = 8.dp)
@@ -100,8 +102,10 @@ fun OffersScreen(
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(text = offer.title, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                         Spacer(modifier = Modifier.height(4.dp))
-                        Text(text = "Категория: ${offer.category}", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(text = "Магнит · ${name(offer.category)}", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(modifier = Modifier.height(8.dp))
+                        Text(listOfNotNull(offer.validFrom?.let { "с $it" }, offer.validTo?.let { "до $it" })
+                            .joinToString(" ").ifBlank { "Срок не указан" }, fontSize = 14.sp)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (offer.regularPrice != null) {
                                 Text(

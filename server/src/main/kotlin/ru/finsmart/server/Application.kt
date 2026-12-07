@@ -34,6 +34,7 @@ import ru.finsmart.server.common.ApiException
 import ru.finsmart.server.common.AppConfig
 import ru.finsmart.server.common.Database
 import ru.finsmart.server.common.configureRateLimits
+import ru.finsmart.server.goals.budgetRoutes
 import ru.finsmart.server.goals.goalRoutes
 import ru.finsmart.server.health.healthRoutes
 import ru.finsmart.server.offers.OfferCatalogLoader
@@ -152,6 +153,7 @@ fun Application.module(config: AppConfig, dataSource: DataSource) {
             analyticsRoutes(analyticsService)
             recommendationRoutes(recommendationService)
             goalRoutes(dataSource, analyticsRepository)
+            budgetRoutes(dataSource, config.demoAccount)
             offerRoutes(dataSource)
             syncRoutes(syncService)
         }
