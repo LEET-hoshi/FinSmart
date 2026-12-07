@@ -10,79 +10,66 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.finsmart.app.ui.viewmodel.AuthViewModel
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+
 @Composable
-fun AuthScreen(
-    onAuthSuccess: () -> Unit,
-    viewModel: AuthViewModel = viewModel()
-) {
-    val isLoading by viewModel.isLoading.collectAsState()
+fun AuthScreen(viewModel: AuthViewModel) {
+    val busy by viewModel.isLoading.collectAsState()
     val error by viewModel.error.collectAsState()
-
-    // A new installation has no pre-created account.  Keep both fields empty so
-    // the first action is an explicit registration instead of a failed demo login.
-    var email by remember { mutableStateOf("") }
+    var registration by rememberSaveable { mutableStateOf(false) }
+    var email by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-
-    // Если пользователь вошел - переключаем экран
-    LaunchedEffect(Unit) {
-        viewModel.isLoggedIn.collect { isLogged ->
-            if (isLogged == true) onAuthSuccess()
-        }
+    var repeat by remember { mutableStateOf("") }
+    var localError by remember { mutableStateOf<String?>(null) }
+    val focus = LocalFocusManager.current
+    fun switchMode() {
+        registration = !registration
+        password = ""
+        repeat = ""
+        localError = null
+        viewModel.clearError()
     }
-
+    fun submit() {
+        localError = when {
+            email.isBlank() || password.isBlank() -> "Введите email и пароль"
+            registration && password != repeat -> "Пароли не совпадают"
+            else -> null
+        }
+        if (localError == null) viewModel.authenticate(email, password, register = registration)
+    }
+    BackHandler(enabled = registration && !busy) { switchMode() }
     Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp),
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("FinSmart", style = MaterialTheme.typography.headlineLarge)
-        Spacer(modifier = Modifier.height(32.dp))
-
-        OutlinedTextField(
-            value = email,
-            onValueChange = { email = it },
-            label = { Text("Email") },
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = { Text("Пароль") },
-            visualTransformation = PasswordVisualTransformation(),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-        if (error != null) {
-            Text(text = error!!, color = MaterialTheme.colorScheme.error)
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        if (isLoading) {
-            CircularProgressIndicator()
-        } else {
-            Button(
-                onClick = { viewModel.login(email, password) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Войти")
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            TextButton(
-                onClick = { viewModel.register(email, password) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Зарегистрироваться")
-            }
-            TextButton(
-                onClick = { viewModel.login("demo@finsmart.local", "demo12345", demo = true) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Войти в демо-режиме")
-            }
-        }
+        Text(if (registration) "Регистрация" else "FinSmart", style = MaterialTheme.typography.headlineLarge)
+        Spacer(Modifier.height(24.dp))
+        OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Email") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) }))
+        OutlinedTextField(password, { password = it }, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Пароль") }, visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = if (registration) ImeAction.Next else ImeAction.Done),
+            keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Down) }, onDone = { submit() }))
+        if (registration) OutlinedTextField(repeat, { repeat = it }, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Повторите пароль") }, visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }))
+        (localError ?: error)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Button(onClick = { submit() }, enabled = !busy) { Text(if (registration) "Создать аккаунт" else "Войти") }
+        TextButton(onClick = { switchMode() }, enabled = !busy) { Text(if (registration) "Вернуться ко входу" else "Зарегистрироваться") }
+        if (!registration) TextButton(onClick = {
+            localError = null
+            viewModel.authenticate("demo@finsmart.local", "demo12345", demo = true)
+        }, enabled = !busy) { Text("Войти в демо-режиме") }
     }
 }

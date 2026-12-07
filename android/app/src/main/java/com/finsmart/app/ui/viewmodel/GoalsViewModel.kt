@@ -3,69 +3,81 @@ package com.finsmart.app.ui.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.finsmart.app.data.AppRepository
 import com.finsmart.app.data.RetrofitClient
-import com.finsmart.app.data.local.AppDatabase
-import com.finsmart.app.data.model.Goal
-import com.finsmart.app.data.model.GoalCreate // <-- ВАЖНЫЙ ИМПОРТ
-import com.finsmart.app.utils.TokenManager
+import com.finsmart.app.data.errorMessage
+import com.finsmart.app.data.model.*
+import com.google.gson.JsonObject
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import retrofit2.Response
 
 class GoalsViewModel(application: Application) : AndroidViewModel(application) {
-    private val context = application.applicationContext
-    private val api = RetrofitClient.createApi(context)
-    private val db = AppDatabase.getInstance(context)
-    private val tokenManager = TokenManager(context)
-    private val repository = AppRepository(context, api, db, tokenManager)
-
-    private val _goals = MutableStateFlow<List<Goal>>(emptyList())
-    val goals: StateFlow<List<Goal>> = _goals
-
-    private val _isLoading = MutableStateFlow(true)
-    val isLoading: StateFlow<Boolean> = _isLoading
+    private val api = RetrofitClient.createApi(application)
+    val goals = MutableStateFlow<List<Goal>>(emptyList())
+    val categories = MutableStateFlow<List<Category>>(emptyList())
+    val busy = MutableStateFlow(false)
+    val error = MutableStateFlow<String?>(null)
 
     init {
-        loadGoals()
-    }
-
-    private fun loadGoals() {
+        reload()
         viewModelScope.launch {
-            _isLoading.value = true
             try {
-                val response = api.getGoals()
-                if (response.isSuccessful && response.body() != null) {
-                    _goals.value = response.body()!!
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
-            }
-            _isLoading.value = false
+                categories.value = api.categories().body().orEmpty()
+            } catch (_: java.io.IOException) { /* Reloaded when returning to the screen. */ }
         }
     }
 
-    fun createGoal(title: String, targetAmount: String) {
+    private suspend fun fetch() {
+        val response = api.getGoals()
+        if (response.isSuccessful) goals.value = response.body().orEmpty()
+        else error.value = response.errorMessage()
+    }
+
+    fun reload() = execute { fetch() }
+
+    private fun execute(action: suspend () -> Unit) {
+        if (busy.value) return
+        busy.value = true
+        error.value = null
         viewModelScope.launch {
-            _isLoading.value = true
             try {
-                // ИСПОЛЬЗУЕМ НОВУЮ МОДЕЛЬ GoalCreate ВМЕСТО mapOf
-                val body = GoalCreate(
-                    title = title,
-                    targetAmount = targetAmount,
-                    currentAmount = "0.00"
-                )
-                val response = api.createGoal(body)
-                if (response.isSuccessful) {
-                    loadGoals() // Обновляем список после создания
-                } else {
-                    // Для отладки: выводим код ошибки, если сервер не принял запрос
-                    android.util.Log.e("GOAL_ERROR", "Ошибка: ${response.code()} ${response.errorBody()?.string()}")
-                }
-            } catch (e: Exception) {
-                e.printStackTrace()
+                action()
+            } catch (_: java.io.IOException) {
+                error.value = "Нет связи с сервером"
+            } finally {
+                busy.value = false
             }
-            _isLoading.value = false
         }
     }
+
+    private fun change(done: () -> Unit, request: suspend () -> Response<*>) = execute {
+        val result = request()
+        if (result.isSuccessful) {
+            done()
+            fetch()
+        } else error.value = result.errorMessage()
+    }
+
+    fun save(id: String?, goal: GoalCreate, done: () -> Unit) = change(done) {
+        if (id == null) api.createGoal(goal) else {
+            val fields = JsonObject().apply {
+                addProperty("title", goal.title)
+                addProperty("targetAmount", goal.targetAmount)
+                addProperty("deadline", goal.deadline)
+                if (goal.type == "spending_limit") addProperty("category", goal.category)
+            }
+            patch(id, fields)
+        }
+    }
+
+    private suspend fun patch(id: String, fields: JsonObject) =
+        api.editGoal(id, fields.toString().toRequestBody("application/json".toMediaType()))
+
+    fun deposit(id: String, amount: String, done: () -> Unit) = change(done) {
+        patch(id, JsonObject().apply { addProperty("deposit", amount) })
+    }
+
+    fun delete(id: String, done: () -> Unit) = change(done) { api.deleteGoal(id) }
 }

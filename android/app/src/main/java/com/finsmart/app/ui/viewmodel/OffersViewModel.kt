@@ -35,6 +35,16 @@ class OffersViewModel(application: Application) : AndroidViewModel(application) 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
 
+    val categoryNames = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    init {
+        viewModelScope.launch {
+            try {
+                api.categories().body()?.let { categories -> categoryNames.value = categories.associate { it.code to it.name } }
+            } catch (_: java.io.IOException) { /* Cached offers use bundled names offline. */ }
+        }
+    }
+
     fun syncData(category: String? = null) {
         currentCategory.value = category
         viewModelScope.launch {

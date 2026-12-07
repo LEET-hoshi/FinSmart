@@ -12,6 +12,7 @@ import com.finsmart.app.utils.TokenManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.isActive
 import com.finsmart.app.utils.DateUtils
 
 class DashboardViewModel(application: Application) : AndroidViewModel(application) {
@@ -34,6 +35,8 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     val error: StateFlow<String?> = _error
     private var selectedMonth = DateUtils.getCurrentMonth()
 
+    private var loadJob: kotlinx.coroutines.Job? = null
+
     init {
         loadData()
     }
@@ -48,12 +51,14 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun loadData(month: String = selectedMonth) {
-        viewModelScope.launch {
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
             _isLoading.value = true
 
             val summaryResult = repository.getAnalytics(month)
             val recommendationResult = repository.getRecommendation(month)
 
+            if (!kotlinx.coroutines.currentCoroutineContext().isActive) return@launch
             if (summaryResult != null) {
                 _analytics.value = summaryResult
                 _error.value = null

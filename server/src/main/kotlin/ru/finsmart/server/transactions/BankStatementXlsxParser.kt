@@ -19,6 +19,7 @@ object BankStatementXlsxParser {
         val rows = mutableListOf<ParsedTransaction>()
         val errors = mutableListOf<ImportRowError>()
         val seen = mutableSetOf<String>()
+        val occurrences = mutableMapOf<String, Int>()
         var duplicates = 0
 
         try {
@@ -35,15 +36,24 @@ object BankStatementXlsxParser {
                     val description = formatter.formatCellValue(row.getCell(11)).trim()
                     val amountText = formatter.formatCellValue(row.getCell(12)).trim()
                     if (dateText.isEmpty() && operationId.isEmpty() && amountText.isEmpty()) continue
+                    if (operationId.isEmpty() && amountText.isEmpty() &&
+                        (dateText.startsWith("(подпись сотрудника") || dateText.startsWith("Страница "))
+                    ) continue
                     val parsed = try {
-                        require(operationId.isNotEmpty() && operationId.length <= 64)
+                        require(operationId.length <= 64)
                         val amount = BigDecimal(amountText.replace("\u00A0", "").replace(" ", "").replace(',', '.'))
                         require(amount.signum() != 0)
                         val mcc = extractMcc(description)
+                        val date = LocalDate.parse(dateText, dateFormat)
+                        val money = amount.setScale(2)
                         ParsedTransaction(
-                            operationId = operationId,
-                            date = LocalDate.parse(dateText, dateFormat),
-                            amount = amount.setScale(2),
+                            operationId = operationId.ifEmpty {
+                                val signature = "$date|$money|$description"
+                                val occurrence = occurrences.merge(signature, 1, Int::plus)
+                                "xlsx-" + java.util.UUID.nameUUIDFromBytes("$occurrence|$signature".toByteArray())
+                            },
+                            date = date,
+                            amount = money,
                             currency = "RUB",
                             description = description.ifEmpty { null },
                             mcc = mcc,

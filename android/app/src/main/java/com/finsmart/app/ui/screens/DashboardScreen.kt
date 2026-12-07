@@ -29,7 +29,7 @@ import java.util.Locale
 @Composable
 fun DashboardScreen(
     onNavigateToOffers: (String?) -> Unit,
-    onNavigateToTransactions: (TransactionFilter) -> Unit,
+    onNavigateToTransactions: (TransactionFilter, String) -> Unit,
     onNavigateToGoals: () -> Unit,
     viewModel: DashboardViewModel = viewModel()
 ) {
@@ -76,7 +76,7 @@ fun DashboardScreen(
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onNavigateToTransactions(TransactionFilter.Expenses) },
+                    .clickable { onNavigateToTransactions(TransactionFilter.Expenses, selectedMonth) },
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
             ) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically,
@@ -85,7 +85,7 @@ fun DashboardScreen(
                     Column {
                         Text("Расходы за месяц", style = MaterialTheme.typography.labelLarge)
                         Text("${summary.totalExpense} ₽", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                        summary.topCategory?.let { Text("Больше всего · ${categoryLabel(it)}", style = MaterialTheme.typography.bodySmall) }
+                        summary.topCategory?.let { Text("Больше всего · ${defaultCategoryName(it)}", style = MaterialTheme.typography.bodySmall) }
                     }
                 }
             }
@@ -97,11 +97,11 @@ fun DashboardScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FilledTonalButton(
-                    onClick = { onNavigateToTransactions(TransactionFilter.Expenses) },
+                    onClick = { onNavigateToTransactions(TransactionFilter.Expenses, selectedMonth) },
                     modifier = Modifier.weight(1f)
                 ) { Text("Расходы") }
                 FilledTonalButton(
-                    onClick = { onNavigateToTransactions(TransactionFilter.Income) },
+                    onClick = { onNavigateToTransactions(TransactionFilter.Income, selectedMonth) },
                     modifier = Modifier.weight(1f)
                 ) { Text("Доходы") }
             }
@@ -181,7 +181,7 @@ private fun SpendingLegend(categories: List<com.finsmart.app.data.model.Category
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Canvas(modifier = Modifier.size(12.dp)) { drawCircle(categoryColor(category.category)) }
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(categoryLabel(category.category))
+                Text(defaultCategoryName(category.category))
             }
             Text("${category.amount} ₽ · ${"%.1f".format(Locale.US, category.sharePercent)}%")
         }
@@ -201,10 +201,10 @@ private fun categoryColor(code: String): Color = when (code) {
 private fun shiftMonth(value: String, delta: Long): String =
     YearMonth.parse(value).plusMonths(delta).toString()
 
-private fun monthLabel(value: String): String =
+internal fun monthLabel(value: String): String =
     YearMonth.parse(value).atDay(1).format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale("ru")))
 
-private fun categoryLabel(code: String): String = when (code) {
+internal fun defaultCategoryName(code: String): String = when (code) {
     "groceries" -> "Продукты"
     "cafes" -> "Кафе и рестораны"
     "transport" -> "Транспорт"

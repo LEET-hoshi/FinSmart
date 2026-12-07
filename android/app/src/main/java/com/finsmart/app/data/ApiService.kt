@@ -15,6 +15,18 @@ interface ApiService {
     @POST("auth/demo")
     suspend fun demoLogin(@Header("X-Demo-Installation") installation: String, @Body request: AuthRequest): Response<AuthResponse>
 
+    @POST("auth/logout")
+    suspend fun logout(@Body request: RefreshRequest): Response<Unit>
+
+    @GET("categories")
+    suspend fun categories(): Response<List<Category>>
+
+    @PATCH("goals/{id}")
+    suspend fun editGoal(@Path("id") id: String, @Body changes: okhttp3.RequestBody): Response<Goal>
+
+    @DELETE("goals/{id}")
+    suspend fun deleteGoal(@Path("id") id: String): Response<Unit>
+
     @POST("auth/refresh")
     suspend fun refreshToken(@Body request: RefreshRequest): Response<AuthResponse>
 
@@ -44,6 +56,15 @@ interface ApiService {
         @Query("category") category: String? = null,
         @Query("region") region: String? = null
     ): Response<OfferList>
+
+    @GET("profile/budget")
+    suspend fun budget(): Response<BudgetResponse>
+
+    @PUT("profile/budget")
+    suspend fun saveBudget(@Body profile: BudgetProfile): Response<Unit>
+
+    @GET("goals/{id}/plan")
+    suspend fun savingPlan(@Path("id") id: String): Response<SavingPlan>
 
     @GET("goals")
     suspend fun getGoals(): Response<List<Goal>>

@@ -5,6 +5,7 @@ import io.ktor.server.auth.authenticate
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.patch
 import io.ktor.server.routing.post
@@ -147,6 +148,20 @@ fun Route.goalRoutes(dataSource: DataSource, analytics: AnalyticsRepository) {
             call.respond(HttpStatusCode.Created, created)
         }
 
+        delete("/goals/{id}") {
+            val userId = call.userId()
+            val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrElse { throw notFound() }
+            val changed = dataSource.tx { connection ->
+                connection.prepareStatement("UPDATE goals SET deleted_at = now(), updated_at = now() WHERE id = ? AND user_id = ? AND deleted_at IS NULL").use {
+                    it.setObject(1, id)
+                    it.setObject(2, userId)
+                    it.executeUpdate()
+                }
+            }
+            if (changed == 0) throw notFound()
+            call.respond(HttpStatusCode.NoContent)
+        }
+
         patch("/goals/{id}") {
             val userId = call.userId()
             val id = runCatching { UUID.fromString(call.parameters["id"]) }.getOrElse { throw notFound() }
@@ -214,6 +229,15 @@ internal fun Connection.updateGoal(userId: UUID, existing: GoalRow, body: JsonOb
         parseMoneyInput(body.text("targetAmount") ?: throw validationError("targetAmount", "Не может быть null"), "targetAmount")
     } else existing.target
     val current = when {
+        "deposit" in body -> {
+            if (existing.type != TYPE_SAVING || "currentAmount" in body)
+                throw validationError("deposit", "Пополнение доступно только для накоплений")
+            val deposit = parseMoneyInput(body.text("deposit") ?: "", "deposit")
+            if (deposit.signum() <= 0) throw validationError("deposit", "Сумма должна быть больше нуля")
+            (existing.current + deposit).also {
+                if (it >= BigDecimal("1000000000000")) throw validationError("deposit", "Превышена максимальная сумма")
+            }
+        }
         existing.type == TYPE_LIMIT -> BigDecimal.ZERO
         "currentAmount" in body ->
             parseMoneyInput(body.text("currentAmount") ?: throw validationError("currentAmount", "Не может быть null"), "currentAmount")

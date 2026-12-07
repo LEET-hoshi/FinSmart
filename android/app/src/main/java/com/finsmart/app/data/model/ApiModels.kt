@@ -72,6 +72,8 @@ data class Offer(
     val potentialSaving: String?
 )
 
+data class Category(val code: String, val name: String)
+
 data class Goal(
     val id: String,
     val title: String,
@@ -110,3 +112,9 @@ data class Recommendation(
     val actionLabel: String?,
     val source: String
 )
+data class BudgetProfile(val incomeType: String? = null, val ageGroup: String? = null,
+    val income: String? = null, val expenses: String? = null, val reserve: String? = null)
+data class BudgetMonth(val month: String, val inflow: String, val outflow: String)
+data class BudgetResponse(val profile: BudgetProfile, val months: List<BudgetMonth>, val editable: Boolean)
+data class SavingPlan(val remaining: String, val needed: String?, val available: String?, val monthsAtAvailable: Long?,
+    val status: String, val incomeType: String?, val ageGroup: String?)

@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import java.io.File
-import com.finsmart.app.utils.DateUtils
+
 
 class TransactionsViewModel(application: Application) : AndroidViewModel(application) {
     private val context = application.applicationContext
@@ -48,10 +48,15 @@ class TransactionsViewModel(application: Application) : AndroidViewModel(applica
         syncData()
     }
 
+    private suspend fun refreshHistory() {
+        _error.value = if (repository.syncTransactions()) null
+            else "Не удалось обновить историю. Показаны сохранённые операции."
+    }
+
     fun syncData() {
         viewModelScope.launch {
             _isLoading.value = true
-            repository.syncTransactions(DateUtils.getCurrentMonth())
+            refreshHistory()
             _isLoading.value = false
         }
     }
@@ -65,7 +70,7 @@ class TransactionsViewModel(application: Application) : AndroidViewModel(applica
             val result = repository.importCsv(file)
             if (result != null) {
                 _importResult.value = result
-                repository.syncTransactions(DateUtils.getCurrentMonth())
+                refreshHistory()
                 _importCompleted.emit(Unit)
             } else {
                 _error.value = "Ошибка импорта. Проверьте соединение."

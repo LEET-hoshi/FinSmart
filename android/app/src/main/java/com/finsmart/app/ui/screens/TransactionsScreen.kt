@@ -30,7 +30,10 @@ import java.util.Locale
 @Composable
 fun TransactionsScreen(
     onImportCompleted: () -> Unit,
-    initialFilter: TransactionFilter = TransactionFilter.All,
+    filter: TransactionFilter,
+    month: String?,
+    onMonthChanged: (String?) -> Unit,
+    onFilterChanged: (TransactionFilter) -> Unit,
     viewModel: TransactionsViewModel = viewModel()
 ) {
     val context = LocalContext.current
@@ -38,8 +41,8 @@ fun TransactionsScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val importResult by viewModel.importResult.collectAsState()
     val error by viewModel.error.collectAsState()
-    var filter by rememberSaveable(initialFilter) { mutableStateOf(initialFilter) }
     val filteredTransactions = transactions.filter { transaction ->
+        if (month != null && !transaction.date.startsWith("$month-")) return@filter false
         when (filter) {
             TransactionFilter.All -> true
             TransactionFilter.Expenses ->
@@ -82,7 +85,7 @@ fun TransactionsScreen(
             modifier = Modifier.fillMaxWidth(),
             enabled = !isLoading
         ) {
-            Text(if (isLoading) "Загрузка..." else "Импортировать CSV")
+            Text(if (isLoading) "Загрузка..." else "Импортировать выписку")
         }
 
         if (importResult != null) {
@@ -110,7 +113,7 @@ fun TransactionsScreen(
             TransactionFilter.entries.forEach { option ->
                 FilterChip(
                     selected = filter == option,
-                    onClick = { filter = option },
+                    onClick = { onFilterChanged(option) },
                     label = { Text(option.label) }
                 )
             }
@@ -118,6 +121,21 @@ fun TransactionsScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        var periodsOpen by remember { mutableStateOf(false) }
+        Box {
+            TextButton(onClick = { periodsOpen = true }) {
+                Text("${month?.let(::monthLabel) ?: "За всё время"} ▾ · Операций: ${filteredTransactions.size}")
+            }
+            DropdownMenu(expanded = periodsOpen, onDismissRequest = { periodsOpen = false }) {
+                val periods = transactions.map { it.date.take(7) }.distinct().sortedDescending()
+                (listOf<String?>(null) + periods).forEach { period ->
+                    DropdownMenuItem(text = { Text(period?.let(::monthLabel) ?: "За всё время") }, onClick = {
+                        onMonthChanged(period)
+                        periodsOpen = false
+                    })
+                }
+            }
+        }
         if (filteredTransactions.isEmpty() && !isLoading) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text(if (transactions.isEmpty()) "Операций пока нет" else "Операций в этом типе нет")

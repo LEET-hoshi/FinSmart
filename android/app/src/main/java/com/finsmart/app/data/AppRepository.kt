@@ -18,68 +18,67 @@ class AppRepository(
 ) {
     private val dao = db.appDao()
 
-    suspend fun login(email: String, pass: String, demo: Boolean): String? {
-        val credentials = AuthRequest(email, pass)
+    suspend fun authenticate(email: String, password: String, demo: Boolean, register: Boolean): String? {
+        val credentials = AuthRequest(email.trim(), password)
         val response = try {
-            if (demo) api.demoLogin(tokenManager.demoInstallationId(), credentials) else api.login(credentials)
+            when {
+                demo -> api.demoLogin(tokenManager.demoInstallationId(), credentials)
+                register -> api.register(credentials)
+                else -> api.login(credentials)
+            }
         } catch (e: java.io.IOException) {
-            return "Не удалось связаться с сервером FinSmart. Проверьте сеть и адрес сервера."
+            return "Нет связи с сервером"
         }
-        val tokens = response.body()
-        if (response.isSuccessful && tokens != null) {
-            tokenManager.saveToken(tokens.accessToken)
-            tokenManager.saveRefreshToken(tokens.refreshToken)
-            return null
-        }
-        return when (response.code()) {
-            401 -> "Неверный email или пароль"
-            404 -> if (demo) "Демо-вход недоступен на этом сервере" else "Адрес сервера недоступен"
-            429 -> "Слишком много попыток входа. Повторите через минуту."
-            else -> "Ошибка входа (HTTP ${response.code()})"
-        }
+        val session = response.body()
+        if (!response.isSuccessful || session == null) return response.errorMessage()
+        clearCache()
+        tokenManager.saveToken(session.accessToken)
+        tokenManager.saveRefreshToken(session.refreshToken)
+        tokenManager.saveEmail(session.user.email)
+        return null
     }
 
-    suspend fun register(email: String, pass: String): Boolean {
-        return try {
-            val res = api.register(AuthRequest(email, pass))
-            if (res.isSuccessful && res.body() != null) {
-                tokenManager.saveToken(res.body()!!.accessToken)
-                tokenManager.saveRefreshToken(res.body()!!.refreshToken)
-                true
-            } else false
-        } catch (e: Exception) {
-            false
-        }
-    }
-
-    suspend fun isLoggedIn(): Boolean {
-        return tokenManager.getToken() != null
+    private suspend fun clearCache() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        db.clearAllTables()
     }
 
     suspend fun logout() {
-        tokenManager.clearToken()
+        val refresh = tokenManager.getRefreshToken()
+        try {
+            if (refresh != null) api.logout(RefreshRequest(refresh))
+        } catch (_: java.io.IOException) {
+            // Local sign-out must also work offline.
+        } finally {
+            tokenManager.clearToken()
+            clearCache()
+        }
     }
 
     fun getTransactionsFlow(): Flow<List<TransactionEntity>> = dao.getTransactions()
 
-    suspend fun syncTransactions(month: String): Boolean {
-        return try {
-            val res = api.getTransactions(month = month)
-            if (res.isSuccessful && res.body() != null) {
-                val entities = res.body()!!.items.map {
+    suspend fun syncTransactions(): Boolean {
+        val entities = mutableListOf<TransactionEntity>()
+        try {
+            do {
+                val response = api.getTransactions(offset = entities.size)
+                val page = response.body() ?: return false
+                if (!response.isSuccessful || page.offset != entities.size) return false
+                entities += page.items.map {
                     TransactionEntity(
                         id = it.id, operationId = it.operationId, date = it.date,
                         amount = it.amount, currency = it.currency, description = it.description,
                         mcc = it.mcc, category = it.category, categoryManual = it.categoryManual
                     )
                 }
-                dao.clearTransactions()
-                dao.insertTransactions(entities)
-                true
-            } else false
+                if (page.items.isEmpty() && entities.size < page.total) return false
+            } while (entities.size < page.total)
+            if (entities.distinctBy { it.id }.size != entities.size) return false
+            dao.replaceTransactions(entities)
+            return true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
-            e.printStackTrace()
-            false
+            return false
         }
     }
 
