@@ -80,7 +80,7 @@ fun Application.module(config: AppConfig, dataSource: DataSource) {
     }
     val recommendationService = RecommendationService(
         analyticsService,
-        GoalProgressService(dataSource, analyticsService),
+        GoalProgressService(dataSource),
         recommendationProvider,
     )
     val categoryRepository = CategoryRepository(dataSource)
@@ -146,14 +146,14 @@ fun Application.module(config: AppConfig, dataSource: DataSource) {
 
     routing {
         healthRoutes(dataSource, config.llm.mode)
-        authRoutes(authService, config.demoAccount)
+        authRoutes(authService, config.demoAccount, dataSource)
         categoryRoutes(categoryRepository)
         authenticate(JWT_AUTH) {
             transactionRoutes(transactionService)
             analyticsRoutes(analyticsService)
             recommendationRoutes(recommendationService)
             goalRoutes(dataSource, analyticsRepository)
-            budgetRoutes(dataSource, config.demoAccount)
+            budgetRoutes(dataSource)
             offerRoutes(dataSource)
             syncRoutes(syncService)
         }

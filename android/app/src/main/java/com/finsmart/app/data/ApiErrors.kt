@@ -7,5 +7,6 @@ fun Response<*>.errorMessage(): String {
     val error = runCatching { JSONObject(errorBody()?.string().orEmpty()) }.getOrNull()
     val message = error?.optString("message").orEmpty().ifBlank { "Ошибка сервера (HTTP ${code()})" }
     val details = error?.optJSONObject("details") ?: return message
-    return (listOf(message) + details.keys().asSequence().map { details.optString(it) }.toList()).joinToString("\n")
+    val texts = details.keys().asSequence().map { details.optString(it) }.filter { it.isNotBlank() }.toList()
+    return texts.ifEmpty { listOf(message) }.joinToString("\n")
 }
