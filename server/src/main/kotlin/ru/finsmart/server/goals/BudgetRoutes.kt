@@ -63,15 +63,7 @@ private fun Connection.profile(id: UUID): BudgetProfile =
             r.getBigDecimal(3)?.toMoneyString(),r.getBigDecimal(4)?.toMoneyString(),r.getBigDecimal(5)?.toMoneyString()) else BudgetProfile() }
     }
 
-private fun Connection.editable(id: UUID, demo: DemoAccountConfig): Boolean {
-    if (!demo.enabled) return true
-    return prepareStatement("SELECT lower(email) <> ? FROM users WHERE id=?").use {
-        it.setString(1,demo.email.trim().lowercase()); it.setObject(2,id)
-        it.executeQuery().use { r -> r.next() && r.getBoolean(1) }
-    }
-}
-
-fun Route.budgetRoutes(ds: DataSource, demo: DemoAccountConfig) {
+fun Route.budgetRoutes(ds: DataSource) {
     get("/profile/budget") {
         val id = call.userId()
         val end = YearMonth.now(BUSINESS_ZONE).atDay(1)
@@ -87,7 +79,7 @@ fun Route.budgetRoutes(ds: DataSource, demo: DemoAccountConfig) {
                 it.executeQuery().use { r -> r.mapAll { BudgetMonth(it.getString(1),
                     it.getBigDecimal(2).toMoneyString(),it.getBigDecimal(3).toMoneyString()) } }
             }
-            BudgetResponse(c.profile(id), months, c.editable(id,demo))
+            BudgetResponse(c.profile(id), months, true)
         })
     }
     put("/profile/budget") {
@@ -99,7 +91,6 @@ fun Route.budgetRoutes(ds: DataSource, demo: DemoAccountConfig) {
             if (n.signum()<0) throw validationError(field,"Введите сумму от нуля")
         } }
         ds.transaction { c ->
-            if (!c.editable(id,demo)) throw ApiException(HttpStatusCode.Forbidden,"shared_demo","Для личной анкеты войдите в свой аккаунт")
             c.prepareStatement("""
                 INSERT INTO budget_profiles(user_id,income_type,age_group,income,expenses,reserve) VALUES (?,?,?,?,?,?)
                 ON CONFLICT(user_id) DO UPDATE SET income_type=excluded.income_type,age_group=excluded.age_group,

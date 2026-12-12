@@ -34,32 +34,24 @@ class RecommendationService(
 }
 
 /**
- * Supplies one concise goal signal to a provider. It uses only stored goal amounts
- * and category aggregates for the requested month, never transactions or CSV text.
+ * Supplies one concise saving-goal signal to a provider. It uses only stored amounts
+ * of saving goals, never spending limits, transactions or CSV text.
  */
 class GoalProgressService(
     private val dataSource: DataSource,
-    private val analyticsService: AnalyticsService,
 ) {
     suspend fun forMonth(userId: UUID, month: YearMonth): Double? {
-        val categoryExpenses = analyticsService.summary(userId, month).categories
-            .associate { it.category to BigDecimal(it.amount) }
         val goals = dataSource.transaction { connection ->
             connection.prepareStatement(
-                "SELECT type, target_amount, current_amount, category_code FROM goals " +
-                    "WHERE user_id = ? AND deleted_at IS NULL",
+                "SELECT target_amount, current_amount FROM goals " +
+                    "WHERE user_id = ? AND type = 'saving' AND deleted_at IS NULL",
             ).use { statement ->
                 statement.setObject(1, userId)
                 statement.executeQuery().use { result ->
                     buildList {
                         while (result.next()) {
-                            val type = result.getString("type")
                             val target = result.getBigDecimal("target_amount")
-                            val current = if (type == "spending_limit") {
-                                categoryExpenses[result.getString("category_code")] ?: BigDecimal.ZERO
-                            } else {
-                                result.getBigDecimal("current_amount")
-                            }
+                            val current = result.getBigDecimal("current_amount")
                             add(current.multiply(BigDecimal(100)).divide(target, 1, java.math.RoundingMode.HALF_UP).toDouble().coerceAtMost(100.0))
                         }
                     }

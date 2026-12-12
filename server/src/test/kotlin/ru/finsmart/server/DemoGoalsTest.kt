@@ -40,7 +40,7 @@ class DemoGoalsTest {
         suspend fun budgetPut(auth: String, json: String) = client.put("/profile/budget") {
             bearerAuth(auth); contentType(ContentType.Application.Json); setBody(json)
         }
-        assertEquals(HttpStatusCode.Forbidden, budgetPut(demo,"{}").status)
+        assertEquals(HttpStatusCode.NoContent, budgetPut(demo,"""{"expenses":"40000"}""").status)
         assertEquals(HttpStatusCode.BadRequest, budgetPut(other,"""{"income":"-1"}""").status)
         assertEquals(HttpStatusCode.NoContent,budgetPut(other,"""{"incomeType":"variable","income":"48000","expenses":"43000","reserve":"2000"}""").status)
         val budget = Json.parseToJsonElement(client.get("/profile/budget") { bearerAuth(other) }.bodyAsText()).jsonObject
@@ -75,5 +75,12 @@ class DemoGoalsTest {
         DemoAccountSeeder.seed(ds, config.demoAccount)
         assertEquals(1, goals(demo).size)
         assertEquals(HttpStatusCode.NotFound, update("""{"deposit":"1"}""").status)
+        val again = token("/auth/demo", config.demoAccount.email, config.demoAccount.password)
+        val reset = goals(again).map { it.jsonObject }
+        assertEquals(2, reset.size)
+        assertEquals("15000.00", reset.single { it.getValue("type").jsonPrimitive.content == "saving" }.getValue("currentAmount").jsonPrimitive.content)
+        val demoBudget = Json.parseToJsonElement(client.get("/profile/budget") { bearerAuth(again) }.bodyAsText()).jsonObject
+        assertEquals("30000.00", demoBudget.getValue("profile").jsonObject.getValue("expenses").jsonPrimitive.content)
+        assertEquals(true, demoBudget.getValue("editable").jsonPrimitive.boolean)
     }
 }

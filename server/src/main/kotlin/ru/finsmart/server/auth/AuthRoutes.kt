@@ -6,13 +6,16 @@ import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.post
 import io.ktor.server.routing.route
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import ru.finsmart.server.common.ApiException
 import ru.finsmart.server.common.DemoAccountConfig
 import ru.finsmart.server.common.DEMO_RATE_LIMIT
 import ru.finsmart.server.common.AUTH_RATE_LIMIT
 import ru.finsmart.server.common.receiveJson
+import javax.sql.DataSource
 
-fun Route.authRoutes(service: AuthService, demo: DemoAccountConfig) {
+fun Route.authRoutes(service: AuthService, demo: DemoAccountConfig, dataSource: DataSource) {
     route("/auth") {
         rateLimit(AUTH_RATE_LIMIT) {
             post("/register") {
@@ -30,6 +33,7 @@ fun Route.authRoutes(service: AuthService, demo: DemoAccountConfig) {
                 if (!demo.email.trim().equals(credentials.email?.trim(), ignoreCase = true) ||
                     credentials.password != demo.password
                 ) throw ApiException.unauthorized()
+                withContext(Dispatchers.IO) { DemoAccountSeeder.reset(dataSource, demo) }
                 call.respond(service.login(credentials))
             }
         }
