@@ -3,6 +3,8 @@ package com.finsmart.app.ui.screens
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -13,6 +15,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.finsmart.app.data.model.Goal
 import com.finsmart.app.ui.viewmodel.GoalsViewModel
+import com.finsmart.app.utils.DateUtils
 
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +23,7 @@ import com.finsmart.app.data.model.GoalCreate
 
 private enum class GoalAction { Edit, Deposit, Delete }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GoalsScreen(onBudget: () -> Unit, viewModel: GoalsViewModel = viewModel()) {
     val goals by viewModel.goals.collectAsState()
@@ -37,7 +41,8 @@ fun GoalsScreen(onBudget: () -> Unit, viewModel: GoalsViewModel = viewModel()) {
     }
     Column(Modifier.fillMaxSize().padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Мои цели", style = MaterialTheme.typography.headlineSmall)
+            // Сделали заголовок жирным и большим
+            Text("Мои цели", fontWeight = FontWeight.Bold, fontSize = 28.sp)
             Button({ open(null, GoalAction.Edit) }, enabled = !busy) { Text("Добавить") }
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -49,14 +54,25 @@ fun GoalsScreen(onBudget: () -> Unit, viewModel: GoalsViewModel = viewModel()) {
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(goals, key = { it.id }) { goal ->
                 val limit = goal.type == "spending_limit"
+                val isOverLimit = limit && goal.currentAmount.toBigDecimalOrNull() != null && goal.targetAmount.toBigDecimalOrNull() != null &&
+                        goal.currentAmount.toBigDecimal() > goal.targetAmount.toBigDecimal()
+
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
                         Text(goal.title, fontWeight = FontWeight.Bold)
                         Text(if (limit) "Лимит · ${defaultCategoryName(goal.category.orEmpty())}" else "Накопление")
                         Text("${if (limit) "Потрачено" else "Накоплено"}: ${goal.currentAmount} из ${goal.targetAmount} ₽")
-                        goal.deadline?.let { Text("До $it") }
-                        LinearProgressIndicator(progress = { (goal.progressPercent.toFloat()/100).coerceIn(0f,1f) }, modifier = Modifier.fillMaxWidth())
-                        Text("${goal.progressPercent}%")
+                        goal.deadline?.let { Text("До ${DateUtils.formatDate(it)}") }
+                        LinearProgressIndicator(
+                            progress = { (goal.progressPercent.toFloat()/100).coerceIn(0f,1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = if (isOverLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                        )
+                        if (isOverLimit) {
+                            Text("Перерасход! ${goal.progressPercent}%", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                        } else {
+                            Text("${goal.progressPercent}%")
+                        }
                         if (!limit) TextButton({ planGoal = goal }) { Text("План накопления") }
                         if (!limit) TextButton({ open(goal, GoalAction.Deposit) }, enabled = !busy) { Text("Пополнить") }
                         Row {
@@ -79,6 +95,29 @@ fun GoalsScreen(onBudget: () -> Unit, viewModel: GoalsViewModel = viewModel()) {
     var menu by remember { mutableStateOf(false) }
     var validation by remember { mutableStateOf<String?>(null) }
     val close = { action = null }
+
+    var showDatePicker by remember { mutableStateOf(false) }
+    val datePickerState = rememberDatePickerState()
+
+    if (showDatePicker) {
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    datePickerState.selectedDateMillis?.let { millis ->
+                        val cal = java.util.Calendar.getInstance()
+                        cal.timeInMillis = millis
+                        deadline = DateUtils.toIsoDate(cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH))
+                    }
+                    showDatePicker = false
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton({ showDatePicker = false }) { Text("Отмена") } }
+        ) {
+            DatePicker(state = datePickerState)
+        }
+    }
+
     AlertDialog(onDismissRequest = { if (!busy) close() }, title = {
         Text(when (choice) {
             GoalAction.Edit -> if (goal == null) "Новая цель" else "Изменить цель"
@@ -96,7 +135,20 @@ fun GoalsScreen(onBudget: () -> Unit, viewModel: GoalsViewModel = viewModel()) {
                 }
                 OutlinedTextField(title,{ title = it },singleLine = true,label = { Text("Название") })
                 OutlinedTextField(target,{ target = it },singleLine = true,label = { Text("Сумма, ₽") })
-                OutlinedTextField(deadline,{ deadline = it },singleLine = true,label = { Text("Срок (ГГГГ-ММ-ДД)") })
+
+                OutlinedTextField(
+                    value = DateUtils.formatDate(deadline),
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Срок") },
+                    trailingIcon = {
+                        IconButton(onClick = { showDatePicker = true }) {
+                            Icon(Icons.Default.DateRange, contentDescription = "Выбрать дату")
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+
                 if (limit) Box {
                     TextButton({ menu = true }) { Text("Категория: ${defaultCategoryName(category)} ▾") }
                     DropdownMenu(menu,{ menu = false }) {
@@ -114,7 +166,6 @@ fun GoalsScreen(onBudget: () -> Unit, viewModel: GoalsViewModel = viewModel()) {
             validation = when {
                 choice == GoalAction.Edit && title.isBlank() -> "Введите название"
                 choice != GoalAction.Delete && number.toBigDecimalOrNull()?.signum() != 1 -> "Введите положительную сумму"
-                choice == GoalAction.Edit && deadline.isNotBlank() && runCatching { java.time.LocalDate.parse(deadline) }.isFailure -> "Введите дату в формате ГГГГ-ММ-ДД"
                 else -> null
             }
             if (validation == null) when (choice) {
