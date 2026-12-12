@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.finsmart.app.ui.viewmodel.OffersViewModel
+import com.finsmart.app.utils.DateUtils
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,7 +105,7 @@ fun OffersScreen(
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(text = "Магнит · ${name(offer.category)}", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(modifier = Modifier.height(8.dp))
-                        Text(listOfNotNull(offer.validFrom?.let { "с $it" }, offer.validTo?.let { "до $it" })
+                        Text(listOfNotNull(offer.validFrom?.let { "с ${DateUtils.formatDate(it)}" }, offer.validTo?.let { "до ${DateUtils.formatDate(it)}" })
                             .joinToString(" ").ifBlank { "Срок не указан" }, fontSize = 14.sp)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (offer.regularPrice != null) {

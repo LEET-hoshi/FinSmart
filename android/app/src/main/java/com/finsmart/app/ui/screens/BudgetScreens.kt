@@ -8,12 +8,15 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.finsmart.app.data.ApiService
 import com.finsmart.app.data.RetrofitClient
 import com.finsmart.app.data.errorMessage
 import com.finsmart.app.data.model.*
+import com.finsmart.app.utils.DateUtils
 import kotlinx.coroutines.launch
 import java.io.IOException
 
@@ -32,8 +35,7 @@ fun BudgetForm() {
     }
     error?.let { Text(it); TextButton({ retry++ }) { Text("Повторить") } }
     data?.let {
-        if (it.editable) BudgetEditor(api,it)
-        else Text("Демо-профиль общий. Личную анкету можно заполнить в своём аккаунте.")
+        BudgetEditor(api, it)
     }
 }
 
@@ -45,7 +47,8 @@ private fun BudgetEditor(api: ApiService, data: BudgetResponse) {
     val scope = rememberCoroutineScope()
     fun update(value: BudgetProfile) { profile = value; feedback = "" }
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Бюджет для накоплений", style = MaterialTheme.typography.titleLarge)
+        Text("Профиль", fontWeight = FontWeight.Bold, fontSize = 28.sp)
+        Text("Бюджет для накоплений", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("Все поля необязательны. Чтобы удалить сведения, очистите поля и сохраните.")
         Choice("Доход", profile.incomeType, listOf("regular" to "Регулярный", "variable" to "Переменный")) {
             update(profile.copy(incomeType = it))
@@ -75,7 +78,7 @@ private fun BudgetEditor(api: ApiService, data: BudgetResponse) {
                 try {
                     val result = api.saveBudget(snapshot)
                     feedback = if (!result.isSuccessful) result.errorMessage()
-                        else if (snapshot == profile) "Сохранено" else "Сохранена предыдущая версия. Сохраните изменения."
+                    else if (snapshot == profile) "Сохранено" else "Сохранена предыдущая версия. Сохраните изменения."
                 } catch (_: IOException) { feedback = "Нет связи с сервером" }
                 finally { busy = false }
             }
@@ -130,7 +133,7 @@ fun SavingPlanDialog(goal: Goal, onBudget: () -> Unit, close: () -> Unit) {
                     else -> "Плановый взнос укладывается в указанный бюджет."
                 })
                 if (p.monthsAtAvailable != null && p.status != "complete")
-                    Text("Если направлять весь свободный остаток на эту цель: ${p.monthsAtAvailable} мес.")
+                    Text("Если направлять весь свободный остаток на эту цель: ${DateUtils.formatMonths(p.monthsAtAvailable)}")
                 if (p.incomeType == "variable") Text("Сверяйте план с фактическим доходом после каждого поступления.")
                 if (p.incomeType == "regular") Text("Можно запланировать пополнение после обычной даты дохода.")
                 if (p.ageGroup == "under18") Text("Разовые подарки можно учитывать отдельным пополнением цели.")
