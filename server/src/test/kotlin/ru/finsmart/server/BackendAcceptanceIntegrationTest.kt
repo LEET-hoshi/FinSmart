@@ -178,6 +178,20 @@ class BackendAcceptanceIntegrationTest {
     }
 
     @Test
+    fun deposits_require_login_and_return_generated_catalog_when_present() = apiTest {
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/deposits").status)
+        val result = client.authGet(client.register(), "/deposits")
+        val file = java.io.File("../build/generated/deposits/deposits.json")
+        if (file.isFile) {
+            assertEquals(HttpStatusCode.OK, result.status)
+            assertEquals(Json.decodeFromString<List<Deposit>>(file.readText()),
+                Json.decodeFromString<List<Deposit>>(result.bodyAsText()))
+        } else {
+            assertEquals(HttpStatusCode.ServiceUnavailable, result.status)
+        }
+    }
+
+    @Test
     fun user_cannot_read_or_change_foreign_data() = apiTest {
         val owner = client.register()
         val stranger = client.register()

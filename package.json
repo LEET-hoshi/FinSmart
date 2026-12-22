@@ -1,6 +1,7 @@
 {
   "private": true,
   "scripts": {
+    "deposits:update": "node scripts/update-banki-deposits.mjs",
     "offers:update": "node scripts/update-magnit-offers.mjs",
     "app:start": "node scripts/start-with-magnit.mjs",
     "app:start:demo": "node scripts/start-with-magnit.mjs --demo",

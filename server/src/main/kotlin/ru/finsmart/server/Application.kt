@@ -155,6 +155,7 @@ fun Application.module(config: AppConfig, dataSource: DataSource) {
             goalRoutes(dataSource, analyticsRepository)
             budgetRoutes(dataSource, config.demoAccount)
             offerRoutes(dataSource)
+            depositRoutes()
             syncRoutes(syncService)
         }
     }
