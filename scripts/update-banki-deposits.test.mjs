@@ -18,6 +18,28 @@ function page(...rows) {
   return '<div data-module-options="' + JSON.stringify(data).replaceAll('"', '&quot;') + '"></div>';
 }
 
+test('Три выборки, повтор вклада и сбой последней страницы', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'banki-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const output = join(dir, 'deposits.json');
+  const calls = [];
+  const load = url => {
+    const n = Number(new URL(url).searchParams.get('page') ?? 1);
+    calls.push(n);
+    if (n === 1) return page(deposit).replace('{',
+      '{&quot;showMoreButton&quot;:true,&quot;defaultFormData&quot;:{&quot;city&quot;:&quot;ekaterinburg&quot;},');
+    const row = { ...deposit, id: n, product_url: '/products/deposits/deposit/' + n + '/' };
+    return JSON.stringify({ page: n, total: 60, per_page: 10,
+      grouped_table: [{ id: n, deposit_result_rows: [deposit, row] }] });
+  };
+  assert.equal((await update({ output, load })).count, 3);
+  assert.deepEqual(calls, [1, 2, 3]);
+  const before = await readFile(output, 'utf8');
+  await assert.rejects(update({ output, force: true, load: url =>
+    new URL(url).searchParams.get('page') === '3' ? '{}' : load(url) }));
+  assert.equal(await readFile(output, 'utf8'), before);
+});
+
 test('Вклады: отдельные ставки, срок, сумма и ссылка', () => {
   const [item] = parseDeposits(page(deposit));
   assert.deepEqual(item.ratePercent, { min: 10.5, max: 12 });

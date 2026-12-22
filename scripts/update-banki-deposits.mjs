@@ -43,31 +43,70 @@ function normalize(row, checkedAt) {
   };
 }
 
-export function parseDeposits(html, checkedAt = new Date().toISOString()) {
-  const deposits = new Map();
+function catalog(html) {
   for (const [, , raw] of html.matchAll(/\bdata-module-options\s*=\s*(["'])(.*?)\1/gs)) {
     if (!raw.includes('defaultOffersResults')) continue;
     const data = JSON.parse(raw.replace(/&(?:quot|#34);/g, '"').replaceAll('&amp;', '&'));
-    for (const group of data.defaultOffersResults.results) {
-      for (const row of group.deposit_result_rows) {
-        if (row.is_saving_account === true) continue;
-        const item = normalize(row, checkedAt);
-        const previous = deposits.get(item.sourceId);
-        if (previous && JSON.stringify(previous) !== JSON.stringify(item)) {
-          throw Error('Разные условия у одного вклада ' + item.sourceId);
-        }
-        deposits.set(item.sourceId, item);
-      }
-    }
+    return data;
   }
+  throw Error('Не найдены вклады на странице Банки.ру');
+}
+
+function parseGroups(groups, checkedAt) {
+  const deposits = new Map();
+for (const group of groups) {
+    for (const row of group.deposit_result_rows) {
+      if (row.is_saving_account === true) continue;
+      const item = normalize(row, checkedAt);
+      const previous = deposits.get(item.sourceId);
+      if (previous && JSON.stringify(previous) !== JSON.stringify(item)) {
+        throw Error('Разные условия у одного вклада ' + item.sourceId);
+      }
+      deposits.set(item.sourceId, item);
+    }
+    }
   if (!deposits.size) throw Error('Не найдены вклады. Проверьте доступность и разметку Банки.ру');
   return [...deposits.values()];
 }
 
-async function download() {
-  const response = await fetch(page, { signal: AbortSignal.timeout(30000), redirect: 'error' });
+export function parseDeposits(html, checkedAt = new Date().toISOString()) {
+  return parseGroups(catalog(html).defaultOffersResults.results, checkedAt);
+}
+
+async function download(url) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(30000), redirect: 'error' });
   if (!response.ok) throw Error('Банки.ру ответил HTTP ' + response.status);
   return response.text();
+}
+
+async function batches(load) {
+  const first = catalog(await load(page));
+  const groups = [...first.defaultOffersResults.results];
+  const checkedAt = new Date().toISOString();
+  if (!first.showMoreButton) return parseGroups(groups, checkedAt);
+  if (!groups.length) throw Error('Пустая первая выборка');
+  const form = first.defaultFormData;
+  if (!/^[a-z0-9-]+$/.test(form.city ?? '')) throw Error('Не определён город');
+  const seen = new Set(groups.map(g => g.id));
+  for (let n = 2; n <= 3; n++) {
+    const url = new URL('/products/deposits/api/group/' + form.city + '/', page);
+    const params = { ...form, ...first.defaultSort, pageMarketPlace: n, page: n, is_main_page: 1 };
+    for (const [key, value] of Object.entries(params)) {
+      if (Array.isArray(value)) {
+        for (const part of value) url.searchParams.append(key + '[]', part);
+      } else url.searchParams.set(key, value);
+    }
+    const data = JSON.parse(await load(url.href));
+    const next = data.grouped_table;
+    if (Number(data.page) !== n || !next?.some(g => !seen.has(g.id))) {
+      throw Error('Пустая или повторная выборка ' + n);
+    }
+    parseGroups(next, checkedAt);
+    for (const group of next) seen.add(group.id);
+    groups.push(...next);
+    if (n * data.per_page >= data.total) break;
+  }
+  return parseGroups(groups, checkedAt);
 }
 
 export async function update({ output = destination, force = false, load = download } = {}) {
@@ -82,7 +121,7 @@ export async function update({ output = destination, force = false, load = downl
       if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
     }
   }
-  const items = parseDeposits(await load());
+  const items = await batches(load);
   await mkdir(dirname(output), { recursive: true });
   const temp = output + '.' + randomUUID() + '.tmp';
   try {
