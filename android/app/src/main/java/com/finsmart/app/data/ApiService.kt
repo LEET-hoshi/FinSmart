@@ -6,6 +6,9 @@ import retrofit2.Response
 import retrofit2.http.*
 
 interface ApiService {
+    @GET("deposits")
+    suspend fun getDeposits(): Response<List<DepositItem>>
+
     @POST("auth/register")
     suspend fun register(@Body request: AuthRequest): Response<AuthResponse>
 

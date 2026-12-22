@@ -38,6 +38,17 @@ fun OffersScreen(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
+        var deposits by rememberSaveable { mutableStateOf(false) }
+        if (category == null) {
+            TabRow(selectedTabIndex = if (deposits) 1 else 0) {
+                Tab(!deposits, { deposits = false }, text = { Text("Скидки") })
+                Tab(deposits, { deposits = true }, text = { Text("Вклады") })
+            }
+            if (deposits) {
+                DepositsScreen()
+                return@Column
+            }
+        }
         if (isOffline) {
             Card(
                 modifier = Modifier.fillMaxWidth().padding(8.dp),

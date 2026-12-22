@@ -3,6 +3,7 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
+import { update as updateDeposits } from "./update-banki-deposits.mjs";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 export const projectDirectory = resolve(scriptDirectory, "..");
@@ -37,6 +38,14 @@ export function startApplication({
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
     try {
+        if (!process.argv.includes("--demo")) {
+            try {
+                const { count } = await updateDeposits();
+                console.log("Вкладов в каталоге:", count);
+            } catch (error) {
+                console.warn("Не удалось обновить вклады, сохраняем предыдущий каталог.", error.message);
+            }
+        }
         startApplication();
     } catch (error) {
         console.error(`Ошибка запуска FinSmart: ${error.message}`);
